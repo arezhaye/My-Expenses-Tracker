@@ -1,0 +1,274 @@
+<!DOCTYPE html >
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Expense Tracker</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            padding: 30px 15px;
+        }
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px #0001;
+        }
+        h1, h2 {
+            margin-bottom: 20px;
+            color: #1e293b;
+        }
+        h2 {
+            margin-top: 30px;
+        }
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+        .card {
+            background: #e2e8f0;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .card h3 {
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .card p {
+            font-size: 18px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #1d4ed8;
+        }
+        li {
+            list-style: none;
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #f1f5f9;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 6px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .edit {
+            width: auto;
+            padding: 7px 12px;
+            background: #16a34a;
+            margin: 0;
+        }
+        .edit:hover {
+            background: #15803d;
+        }
+        .income {
+            color: green;
+        }
+        .expense {
+            color: red;
+        }
+        #message {
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .success {
+            color: green;
+        }
+        .error {
+            color: red;
+        }
+        @media (max-width: 500px) {
+            .summary {
+                grid-template-columns: 1fr;
+            }
+
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>My Expense Tracker</h1>
+        <div class="summary">
+            <div class="card">
+                <h3>Total Balance</h3><p id="balance">
+                    ₱0.00
+                </p>
+            </div>
+            <div class="card">
+                <h3>Total Income</h3><p id="income">
+                    ₱0.00
+                </p>
+            </div>
+            <div class="card">
+                <h3>Total Expenses</h3><p id="expense">
+                    ₱0.00
+                </p>
+            </div>
+        </div>
+
+        <h2>Add Transaction</h2>
+        <form id="transactionForm">
+            <input type="text" id="description" placeholder="Description" required>
+            <input type="number" id="amount" placeholder="Amount" min="0.01" step="0.01" required>
+            <select id="type">
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+            </select>
+            <button type="submit">Add Transaction</button>
+        </form>
+        <p id="message"></p>
+        <h2>Transaction History</h2>
+        <ul id="history"></ul>
+    </div>
+
+    <script>
+        let transactions = JSON.parse(localStorage.getItem("transactions") || "[]");
+        const form = document.getElementById("transactionForm");
+        const history = document.getElementById("history");
+        const message = document.getElementById("message");
+        let editIndex = -1;
+
+        function getBalance() {
+            let balance = 0;
+            transactions.forEach(t => {
+                if (t.type === "income") balance += t.amount;
+                else balance -= t.amount;
+            });
+            return balance;
+        }
+
+        function updateDisplay() {
+            let income = 0, expense = 0;
+            history.innerHTML = "";
+
+            transactions.forEach((t, index) => {
+                if (t.type === "income") income += t.amount;
+                else expense += t.amount;
+
+                const li = document.createElement("li");
+                const details = document.createElement("span");
+                details.textContent = t.description + " - ";
+
+                const amount = document.createElement("span");
+                amount.className = t.type;
+                amount.textContent = (t.type === "income" ? "+": "-") + "₱" + t.amount.toFixed(2);
+
+                const edit = document.createElement("button");
+                edit.textContent = "Edit";
+                edit.className = "edit";
+                edit.onclick = () => editTransaction(index);
+
+                li.append(details, amount, edit);
+                history.appendChild(li);
+            });
+
+            document.getElementById("income").textContent = "₱" + income.toFixed(2);
+            document.getElementById("expense").textContent = "₱" + expense.toFixed(2);
+            document.getElementById("balance").textContent = "₱" + (income - expense).toFixed(2);
+        }
+
+        function saveData() {
+            localStorage.setItem("transactions",
+                JSON.stringify(transactions));
+            updateDisplay();
+        }
+
+        form.addEventListener("submit", function(e) {
+            e.preventDefault();
+
+            const description = document.getElementById("description").value.trim();
+            const amount = Number(document.getElementById("amount").value);
+            const type = document.getElementById("type").value;
+
+            if (!description || !Number.isFinite(amount) || amount <= 0) {
+                showMessage("Please enter a valid description and amount.", "error");
+                return;
+            }
+
+            let availableBalance = getBalance();
+
+            if (editIndex !== -1) {
+                const oldTransaction = transactions[editIndex];
+
+                if (oldTransaction.type === "income") availableBalance -= oldTransaction.amount;
+                else availableBalance += oldTransaction.amount;
+
+                if (type === "expense" && amount > availableBalance) {
+                    showMessage("Insufficient Balance! Changes not saved.", "error");
+                    return;
+                }
+
+                transactions[editIndex] = {
+                    description,
+                    amount,
+                    type
+                };
+                editIndex = -1;
+                form.querySelector("button").textContent = "Add Transaction";
+                showMessage("Transaction updated successfully!", "success");
+            } else {
+                if (type === "expense" && amount > availableBalance) {
+                    showMessage("Insufficient Balance! Transaction not added.", "error");
+                    return;
+                }
+
+                transactions.push({
+                    description, amount, type
+                });
+                showMessage("Transaction added successfully!", "success");
+            }
+
+            saveData();
+            form.reset();
+        });
+
+        function editTransaction(index) {
+            const t = transactions[index];
+            document.getElementById("description").value = t.description;
+            document.getElementById("amount").value = t.amount;
+            document.getElementById("type").value = t.type;
+            editIndex = index;
+            form.querySelector("button").textContent = "Save Changes";
+            showMessage("Editing transaction...",
+                "success");
+            window.scrollTo({
+                top: 0,
+                behavior: "smooth"
+            });
+        }
+
+        function showMessage(text, type) {
+            message.textContent = text;
+            message.className = type;
+        }
+
+        updateDisplay();
+    </script>
+</body>
+</html>
